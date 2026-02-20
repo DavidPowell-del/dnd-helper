@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --color-dark-bg: #1a1a2e;
+  --color-dark-surface: #16213e;
+  --color-dark-panel: #0f3460;
+  --color-parchment: #d4a574;
+  --color-parchment-light: #e8c9a0;
+  --color-parchment-dark: #b8865a;
+  --color-gold: #f5a623;
+  --color-gold-dim: #c4841d;
+  --color-hp-red: #e74c3c;
+  --color-heal-green: #2ecc71;
+  --color-accent-blue: #3498db;
+  --font-display: "Cinzel", serif;
+  --font-body: "Source Sans 3", sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  background-color: var(--color-dark-bg);
+  color: var(--color-parchment-light);
+  overflow: hidden;
+  height: 100vh;
+}
+
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  color: var(--color-gold);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-dark-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-parchment-dark);
+  border-radius: 4px;
+}
+
+input, select, textarea {
+  background-color: var(--color-dark-surface);
+  border: 1px solid var(--color-parchment-dark);
+  color: var(--color-parchment-light);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-family: var(--font-body);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 2px rgba(245, 166, 35, 0.2);
+}
+
+button {
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--color-gold-dim), var(--color-gold));
+  color: var(--color-dark-bg);
+  font-weight: 600;
+  padding: 8px 20px;
+  border-radius: 4px;
+  border: none;
+  transition: all 0.2s;
+}
+.btn-primary:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+.btn-primary:active {
+  transform: translateY(0);
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--color-parchment);
+  font-weight: 600;
+  padding: 8px 20px;
+  border-radius: 4px;
+  border: 1px solid var(--color-parchment-dark);
+  transition: all 0.2s;
+}
+.btn-secondary:hover {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(15, 52, 96, 0.95), rgba(22, 33, 62, 0.95));
+  border: 1px solid rgba(212, 165, 116, 0.2);
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+}
