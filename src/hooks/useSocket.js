@@ -76,12 +76,28 @@ export function emitUpdateInitiative(socket, roomCode, initiative) {
 
 export function useSocket() {
   const socketRef = useRef(null);
+  const authToken = useGameStore((s) => s.authToken);
 
   useEffect(() => {
-    // Only connect once
-    if (socketRef.current) return;
+    // Don't connect without auth
+    if (!authToken) {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      return;
+    }
 
-    const socket = io('/', { transports: ['websocket', 'polling'] });
+    // Disconnect old socket if token changed
+    if (socketRef.current) {
+      socketRef.current.disconnect();
+      socketRef.current = null;
+    }
+
+    const socket = io('/', {
+      transports: ['websocket', 'polling'],
+      auth: { token: authToken },
+    });
     socketRef.current = socket;
 
     const {
@@ -118,7 +134,7 @@ export function useSocket() {
       setConnected(false);
     });
 
-    socket.on('error', (data) => {
+    socket.on('app-error', (data) => {
       setErrorMessage(data.message || 'An error occurred');
     });
 
@@ -238,7 +254,7 @@ export function useSocket() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [authToken]);
 
   return socketRef;
 }

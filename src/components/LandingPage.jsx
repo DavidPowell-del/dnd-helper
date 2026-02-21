@@ -5,10 +5,12 @@ import useGameStore from '../store/gameStore';
 function LandingPage({ socketRef }) {
   const [roomName, setRoomName] = useState('');
   const [joinCode, setJoinCode] = useState('');
-  const [playerName, setPlayerName] = useState('');
+  const userName = useGameStore((s) => s.userName);
+  const [playerName, setPlayerName] = useState(userName || '');
   const [roomHistory, setRoomHistory] = useState([]);
   const errorMessage = useGameStore((s) => s.errorMessage);
   const clearErrorMessage = useGameStore((s) => s.clearErrorMessage);
+  const logout = useGameStore((s) => s.logout);
 
   useEffect(() => {
     try {
@@ -51,8 +53,19 @@ function LandingPage({ socketRef }) {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen px-4">
+      <div className="w-full max-w-3xl flex items-center justify-between mb-2">
+        <span className="text-parchment text-sm">
+          Welcome, <span className="text-gold font-semibold">{userName}</span>
+        </span>
+        <button
+          onClick={logout}
+          className="text-parchment-dark hover:text-hp-red text-sm border border-parchment-dark/30 rounded px-3 py-1 transition-colors"
+        >
+          Logout
+        </button>
+      </div>
       <h1 className="font-display text-gold text-5xl md:text-6xl mb-12 text-center tracking-wide">
-        D&D Battle Map
+        Dungeon Helper
       </h1>
 
       {errorMessage && (

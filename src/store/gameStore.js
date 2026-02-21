@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 
 const initialState = {
+  // Auth
+  authToken: null,
+  userId: null,
+  userEmail: null,
+  userName: null,
+
   // Connection
   connected: false,
   roomCode: null,
@@ -45,6 +51,21 @@ const initialState = {
 
 const useGameStore = create((set) => ({
   ...initialState,
+
+  // Auth actions
+  setAuth: (token, user) =>
+    set({
+      authToken: token,
+      userId: user.id,
+      userEmail: user.email,
+      userName: user.displayName,
+    }),
+
+  logout: () => {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('authUser');
+    set({ authToken: null, userId: null, userEmail: null, userName: null, roomCode: null });
+  },
 
   // Connection actions
   setConnected: (connected) => set({ connected }),
@@ -211,7 +232,14 @@ const useGameStore = create((set) => ({
       window.__fogBrushMode = null;
       window.__fogBrushSize = 1;
       window.__wallMode = null;
-      return initialState;
+      // Preserve auth state when leaving a room
+      return {
+        ...initialState,
+        authToken: state.authToken,
+        userId: state.userId,
+        userEmail: state.userEmail,
+        userName: state.userName,
+      };
     }),
 
   // Reset

@@ -36,28 +36,30 @@ export default function registerSocketHandlers(io) {
     socket.on('create-room', ({ roomName }) => {
       const room = createRoom(roomName);
       room.dmSocketId = socket.id;
+      room.dmUserId = socket.userId;
       socket.join(room.id);
       socket.emit('room-created', { roomCode: room.id, roomState: room, playerId: null, role: 'dm', roomName: room.name });
-      console.log(`Room created: ${room.id} (${roomName}) by DM ${socket.id}`);
+      console.log(`Room created: ${room.id} (${roomName}) by DM ${socket.userName}`);
     });
 
     // --- join-room ---
     socket.on('join-room', ({ roomCode, playerName }) => {
       const room = getRoom(roomCode);
       if (!room) {
-        socket.emit('error', { message: 'Room not found' });
+        socket.emit('app-error', { message: 'Room not found' });
         return;
       }
 
       if (!room.dmSocketId) {
-        socket.emit('error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
+        socket.emit('app-error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
         return;
       }
 
       const player = {
         id: uuidv4(),
         socketId: socket.id,
-        name: playerName,
+        userId: socket.userId,
+        name: playerName || socket.userName,
         role: 'player',
         tokenId: null,
       };
@@ -74,20 +76,21 @@ export default function registerSocketHandlers(io) {
       });
 
       socket.to(roomCode).emit('player-joined', { player });
-      console.log(`Player "${playerName}" (${player.id}) joined room ${roomCode}`);
+      console.log(`Player "${player.name}" (${player.id}) joined room ${roomCode}`);
     });
 
     // --- rejoin-room ---
     socket.on('rejoin-room', ({ roomCode, role: requestedRole, playerName }) => {
       const room = getRoom(roomCode);
       if (!room) {
-        socket.emit('error', { message: 'Room not found' });
+        socket.emit('app-error', { message: 'Room not found' });
         return;
       }
 
       if (requestedRole === 'dm') {
         // Reclaim DM role
         room.dmSocketId = socket.id;
+        room.dmUserId = socket.userId;
         socket.join(roomCode);
         socket.emit('room-created', {
           roomCode: room.id,
@@ -100,14 +103,15 @@ export default function registerSocketHandlers(io) {
       } else {
         // Rejoin as player — DM must be online
         if (!room.dmSocketId) {
-          socket.emit('error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
+          socket.emit('app-error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
           return;
         }
 
         const player = {
           id: uuidv4(),
           socketId: socket.id,
-          name: playerName || 'Adventurer',
+          userId: socket.userId,
+          name: playerName || socket.userName || 'Adventurer',
           role: 'player',
           tokenId: null,
         };
@@ -133,7 +137,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can place maps' });
+        socket.emit('app-error', { message: 'Only the DM can place maps' });
         return;
       }
 
@@ -198,7 +202,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can update grid settings' });
+        socket.emit('app-error', { message: 'Only the DM can update grid settings' });
         return;
       }
 
@@ -214,7 +218,7 @@ export default function registerSocketHandlers(io) {
       // Both DM and players can add tokens
       const player = findPlayerBySocketId(room, socket.id);
       if (!isDM(room, socket.id) && !player) {
-        socket.emit('error', { message: 'Not authorized to add tokens' });
+        socket.emit('app-error', { message: 'Not authorized to add tokens' });
         return;
       }
 
@@ -243,7 +247,7 @@ export default function registerSocketHandlers(io) {
 
       const player = findPlayerBySocketId(room, socket.id);
       if (!isDM(room, socket.id) && (!player || token.ownerId !== player.id)) {
-        socket.emit('error', { message: 'Not authorized to update this token' });
+        socket.emit('app-error', { message: 'Not authorized to update this token' });
         return;
       }
 
@@ -262,7 +266,7 @@ export default function registerSocketHandlers(io) {
 
       const player = findPlayerBySocketId(room, socket.id);
       if (!isDM(room, socket.id) && (!player || token.ownerId !== player.id)) {
-        socket.emit('error', { message: 'Not authorized to move this token' });
+        socket.emit('app-error', { message: 'Not authorized to move this token' });
         return;
       }
 
@@ -275,7 +279,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can delete tokens' });
+        socket.emit('app-error', { message: 'Only the DM can delete tokens' });
         return;
       }
 
@@ -288,7 +292,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can update fog of war' });
+        socket.emit('app-error', { message: 'Only the DM can update fog of war' });
         return;
       }
 
@@ -306,7 +310,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can assign tokens' });
+        socket.emit('app-error', { message: 'Only the DM can assign tokens' });
         return;
       }
 
@@ -321,7 +325,7 @@ export default function registerSocketHandlers(io) {
       const room = getRoom(roomCode);
       if (!room) return;
       if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can update initiative' });
+        socket.emit('app-error', { message: 'Only the DM can update initiative' });
         return;
       }
 
