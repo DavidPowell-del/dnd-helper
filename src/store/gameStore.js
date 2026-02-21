@@ -9,13 +9,16 @@ const initialState = {
 
   // Room state
   roomName: '',
-  mapImage: null,
+  placedMaps: [], // [{ id, url, position: {x, y}, scale: 1, rotation: 0 }]
+  mapLibrary: [],
+  walls: [], // [{ id, x1, y1, x2, y2 }] in world pixel coords
   gridSettings: {
     cellSize: 40,
     offsetX: 0,
     offsetY: 0,
     visible: true,
     color: 'rgba(255,255,255,0.3)',
+    feetPerSquare: 5,
   },
   fogOfWar: {
     enabled: false,
@@ -29,11 +32,15 @@ const initialState = {
     active: false,
   },
 
+  // Movement tracking: { [tokenId]: numberOfSquaresMoved }
+  movementUsed: {},
+
   // UI state
   selectedTokenId: null,
   characterPanelToken: null,
   showTokenEditor: false,
   editingToken: null,
+  errorMessage: null,
 };
 
 const useGameStore = create((set) => ({
@@ -47,7 +54,9 @@ const useGameStore = create((set) => ({
 
   setRoomState: (roomState) =>
     set({
-      ...(roomState.mapImage !== undefined && { mapImage: roomState.mapImage }),
+      ...(roomState.placedMaps !== undefined && { placedMaps: roomState.placedMaps }),
+      ...(roomState.mapLibrary !== undefined && { mapLibrary: roomState.mapLibrary }),
+      ...(roomState.walls !== undefined && { walls: roomState.walls }),
       ...(roomState.gridSettings !== undefined && { gridSettings: roomState.gridSettings }),
       ...(roomState.fogOfWar !== undefined && { fogOfWar: roomState.fogOfWar }),
       ...(roomState.tokens !== undefined && { tokens: roomState.tokens }),
@@ -57,7 +66,47 @@ const useGameStore = create((set) => ({
     }),
 
   // Map and grid actions
-  setMapImage: (url) => set({ mapImage: url }),
+  setPlacedMaps: (placedMaps) => set({ placedMaps }),
+
+  addPlacedMap: (map) =>
+    set((state) => ({ placedMaps: [...state.placedMaps, map] })),
+
+  updatePlacedMap: (mapId, changes) =>
+    set((state) => ({
+      placedMaps: state.placedMaps.map((m) =>
+        m.id === mapId ? { ...m, ...changes } : m
+      ),
+    })),
+
+  removePlacedMap: (mapId) =>
+    set((state) => ({
+      placedMaps: state.placedMaps.filter((m) => m.id !== mapId),
+    })),
+
+  addToMapLibrary: (url) =>
+    set((state) => ({
+      mapLibrary: state.mapLibrary.includes(url)
+        ? state.mapLibrary
+        : [...state.mapLibrary, url],
+    })),
+
+  removeFromMapLibrary: (url) =>
+    set((state) => ({
+      mapLibrary: state.mapLibrary.filter((u) => u !== url),
+    })),
+
+  // Wall actions
+  setWalls: (walls) => set({ walls }),
+
+  addWall: (wall) =>
+    set((state) => ({ walls: [...state.walls, wall] })),
+
+  removeWall: (wallId) =>
+    set((state) => ({
+      walls: state.walls.filter((w) => w.id !== wallId),
+    })),
+
+  clearWalls: () => set({ walls: [] }),
 
   setGridSettings: (settings) => set({ gridSettings: settings }),
 
@@ -109,6 +158,17 @@ const useGameStore = create((set) => ({
   // Initiative actions
   setInitiative: (initiative) => set({ initiative }),
 
+  // Movement tracking
+  addMovement: (tokenId, squares) =>
+    set((state) => ({
+      movementUsed: {
+        ...state.movementUsed,
+        [tokenId]: (state.movementUsed[tokenId] || 0) + squares,
+      },
+    })),
+
+  resetMovement: () => set({ movementUsed: {} }),
+
   // UI actions
   setSelectedTokenId: (id) => set({ selectedTokenId: id }),
 
@@ -121,6 +181,38 @@ const useGameStore = create((set) => ({
 
   closeTokenEditor: () =>
     set({ showTokenEditor: false, editingToken: null }),
+
+  setErrorMessage: (msg) => set({ errorMessage: msg }),
+  clearErrorMessage: () => set({ errorMessage: null }),
+
+  // Leave room — save to history and reset
+  leaveRoom: () =>
+    set((state) => {
+      if (state.roomCode) {
+        try {
+          const history = JSON.parse(localStorage.getItem('roomHistory') || '[]');
+          const existing = history.findIndex((h) => h.roomCode === state.roomCode);
+          const entry = {
+            roomCode: state.roomCode,
+            roomName: state.roomName || state.roomCode,
+            role: state.role,
+            joinedAt: Date.now(),
+          };
+          if (existing >= 0) {
+            history[existing] = entry;
+          } else {
+            history.unshift(entry);
+          }
+          // Keep last 20 entries
+          localStorage.setItem('roomHistory', JSON.stringify(history.slice(0, 20)));
+        } catch {}
+      }
+      // Clear wall tool globals
+      window.__fogBrushMode = null;
+      window.__fogBrushSize = 1;
+      window.__wallMode = null;
+      return initialState;
+    }),
 
   // Reset
   reset: () => set(initialState),

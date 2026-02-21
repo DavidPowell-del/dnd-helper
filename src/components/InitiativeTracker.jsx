@@ -11,6 +11,7 @@ function InitiativeTracker({ socketRef }) {
   const tokens = useGameStore((state) => state.tokens);
   const role = useGameStore((state) => state.role);
   const roomCode = useGameStore((state) => state.roomCode);
+  const resetMovement = useGameStore((state) => state.resetMovement);
 
   const [selectedTokenId, setSelectedTokenId] = useState('');
   const [initiativeValue, setInitiativeValue] = useState('');
@@ -29,6 +30,7 @@ function InitiativeTracker({ socketRef }) {
 
   // --- DM Actions ---
   function handleToggleCombat() {
+    resetMovement();
     emit({
       ...initiative,
       active: !active,
@@ -39,6 +41,7 @@ function InitiativeTracker({ socketRef }) {
   function handleNextTurn() {
     if (sorted.length === 0) return;
 
+    resetMovement();
     const nextIndex = (currentIndex + 1) % sorted.length;
     emit({
       ...initiative,

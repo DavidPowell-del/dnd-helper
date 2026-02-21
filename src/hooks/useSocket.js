@@ -12,8 +12,32 @@ export function emitJoinRoom(socket, roomCode, playerName) {
   socket.emit('join-room', { roomCode, playerName });
 }
 
-export function emitUploadMap(socket, roomCode, mapImageUrl) {
-  socket.emit('upload-map', { roomCode, mapImageUrl });
+export function emitRejoinRoom(socket, roomCode, role, playerName) {
+  socket.emit('rejoin-room', { roomCode, role, playerName });
+}
+
+export function emitPlaceMap(socket, roomCode, map) {
+  socket.emit('place-map', { roomCode, map });
+}
+
+export function emitUpdatePlacedMap(socket, roomCode, mapId, changes) {
+  socket.emit('update-placed-map', { roomCode, mapId, changes });
+}
+
+export function emitRemovePlacedMap(socket, roomCode, mapId) {
+  socket.emit('remove-placed-map', { roomCode, mapId });
+}
+
+export function emitAddWall(socket, roomCode, wall) {
+  socket.emit('add-wall', { roomCode, wall });
+}
+
+export function emitRemoveWall(socket, roomCode, wallId) {
+  socket.emit('remove-wall', { roomCode, wallId });
+}
+
+export function emitClearWalls(socket, roomCode) {
+  socket.emit('clear-walls', { roomCode });
 }
 
 export function emitUpdateGrid(socket, roomCode, gridSettings) {
@@ -66,7 +90,13 @@ export function useSocket() {
       setRoomState,
       addPlayer,
       removePlayer,
-      setMapImage,
+      addPlacedMap,
+      updatePlacedMap,
+      removePlacedMap,
+      addToMapLibrary,
+      addWall,
+      removeWall,
+      clearWalls,
       setGridSettings,
       addToken,
       updateToken,
@@ -75,6 +105,8 @@ export function useSocket() {
       setFogOfWar,
       assignToken,
       setInitiative,
+      resetMovement,
+      setErrorMessage,
     } = useGameStore.getState();
 
     // Connection events
@@ -85,6 +117,21 @@ export function useSocket() {
     socket.on('disconnect', () => {
       setConnected(false);
     });
+
+    socket.on('error', (data) => {
+      setErrorMessage(data.message || 'An error occurred');
+    });
+
+    function saveRoomToHistory(roomCode, roomName, role) {
+      try {
+        const history = JSON.parse(localStorage.getItem('roomHistory') || '[]');
+        const existing = history.findIndex((h) => h.roomCode === roomCode);
+        const entry = { roomCode, roomName: roomName || roomCode, role, joinedAt: Date.now() };
+        if (existing >= 0) history[existing] = entry;
+        else history.unshift(entry);
+        localStorage.setItem('roomHistory', JSON.stringify(history.slice(0, 20)));
+      } catch {}
+    }
 
     // Room events
     socket.on('room-created', (data) => {
@@ -97,6 +144,7 @@ export function useSocket() {
       if (data.roomState) {
         setRoomState(data.roomState);
       }
+      saveRoomToHistory(data.roomCode, data.roomName, data.role);
     });
 
     socket.on('room-joined', (data) => {
@@ -109,6 +157,7 @@ export function useSocket() {
       if (data.roomState) {
         setRoomState(data.roomState);
       }
+      saveRoomToHistory(data.roomCode, data.roomName, data.role);
     });
 
     // Player events
@@ -120,9 +169,32 @@ export function useSocket() {
       removePlayer(data.playerId);
     });
 
-    // Map and grid events
-    socket.on('map-updated', (data) => {
-      setMapImage(data.mapImageUrl ?? data.mapImage ?? data);
+    // Map events
+    socket.on('map-placed', (data) => {
+      const map = data.map ?? data;
+      addPlacedMap(map);
+      if (map.url) addToMapLibrary(map.url);
+    });
+
+    socket.on('placed-map-updated', (data) => {
+      updatePlacedMap(data.mapId, data.changes);
+    });
+
+    socket.on('placed-map-removed', (data) => {
+      removePlacedMap(data.mapId);
+    });
+
+    // Wall events
+    socket.on('wall-added', (data) => {
+      addWall(data.wall ?? data);
+    });
+
+    socket.on('wall-removed', (data) => {
+      removeWall(data.wallId);
+    });
+
+    socket.on('walls-cleared', () => {
+      clearWalls();
     });
 
     socket.on('grid-updated', (data) => {
@@ -157,6 +229,7 @@ export function useSocket() {
 
     // Initiative events
     socket.on('initiative-updated', (data) => {
+      resetMovement();
       setInitiative(data.initiative ?? data);
     });
 

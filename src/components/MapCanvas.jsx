@@ -2,10 +2,12 @@ import { Stage, Layer, Image as KonvaImage } from 'react-konva';
 import { useRef, useEffect, useState, useCallback } from 'react';
 import useGameStore from '../store/gameStore';
 import { pixelToGrid } from '../utils/grid';
-import { emitUpdateFog } from '../hooks/useSocket';
+import { emitUpdateFog, emitUpdatePlacedMap, emitAddWall, emitRemoveWall } from '../hooks/useSocket';
+import { findClosestWall } from '../utils/collision';
 import GridLayer from './GridLayer';
 import FogLayer from './FogLayer';
 import TokenLayer from './TokenLayer';
+import WallLayer from './WallLayer';
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 5;
@@ -17,15 +19,21 @@ export default function MapCanvas({ socketRef }) {
   const [stageSize, setStageSize] = useState({ width: 800, height: 600 });
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [mapImg, setMapImg] = useState(null);
+  const [loadedImages, setLoadedImages] = useState({}); // { [url]: HTMLImageElement }
 
-  const mapImage = useGameStore((state) => state.mapImage);
+  const placedMaps = useGameStore((state) => state.placedMaps);
+  const updatePlacedMap = useGameStore((state) => state.updatePlacedMap);
   const gridSettings = useGameStore((state) => state.gridSettings);
   const fogOfWar = useGameStore((state) => state.fogOfWar);
   const role = useGameStore((state) => state.role);
   const roomCode = useGameStore((state) => state.roomCode);
   const setFogOfWar = useGameStore((state) => state.setFogOfWar);
+  const walls = useGameStore((state) => state.walls);
+  const addWall = useGameStore((state) => state.addWall);
+  const removeWall = useGameStore((state) => state.removeWall);
+  const [pendingWallStart, setPendingWallStart] = useState(null);
   const isPaintingRef = useRef(false);
+  const isDraggingMapRef = useRef(false);
 
   // Measure container and resize Stage to fill it
   const updateSize = useCallback(() => {
@@ -43,37 +51,31 @@ export default function MapCanvas({ socketRef }) {
     return () => window.removeEventListener('resize', updateSize);
   }, [updateSize]);
 
-  // Load map image when URL changes
+  // Load images for all placed maps
   useEffect(() => {
-    if (!mapImage) {
-      setMapImg(null);
-      return;
+    const urls = [...new Set(placedMaps.map((m) => m.url))];
+    for (const url of urls) {
+      if (loadedImages[url]) continue;
+      const img = new window.Image();
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+      img.onload = () => {
+        setLoadedImages((prev) => ({ ...prev, [url]: img }));
+      };
     }
+  }, [placedMaps, loadedImages]);
 
-    const img = new window.Image();
-    img.crossOrigin = 'anonymous';
-    img.src = mapImage;
-    img.onload = () => setMapImg(img);
-    img.onerror = () => setMapImg(null);
-  }, [mapImage]);
-
-  // Compute scaled map dimensions that fit the stage while keeping aspect ratio
-  const getMapDimensions = () => {
-    if (!mapImg) return { width: 0, height: 0 };
-
+  // Compute map dimensions to fit stage
+  const getMapDimensions = (img) => {
+    if (!img) return { width: 0, height: 0 };
     const stageRatio = stageSize.width / stageSize.height;
-    const imgRatio = mapImg.width / mapImg.height;
-
+    const imgRatio = img.width / img.height;
     if (imgRatio > stageRatio) {
-      // Image is wider — fit to width
       const width = stageSize.width;
-      const height = width / imgRatio;
-      return { width, height };
+      return { width, height: width / imgRatio };
     } else {
-      // Image is taller — fit to height
       const height = stageSize.height;
-      const width = height * imgRatio;
-      return { width, height };
+      return { width: height * imgRatio, height };
     }
   };
 
@@ -115,7 +117,7 @@ export default function MapCanvas({ socketRef }) {
 
   const handleDragEnd = useCallback((e) => {
     // Only update position when the Stage itself is dragged (not child nodes)
-    if (e.target === stageRef.current) {
+    if (e.target === stageRef.current && !isDraggingMapRef.current) {
       setPosition({ x: e.target.x(), y: e.target.y() });
     }
   }, []);
@@ -180,8 +182,46 @@ export default function MapCanvas({ socketRef }) {
   }, [fogOfWar, gridSettings, role, scale, position, roomCode, socketRef, setFogOfWar, getCellsForBrush]);
 
   const handleMouseDown = useCallback((e) => {
+    const wallMode = window.__wallMode;
+    if (wallMode && role === 'dm') {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const pointer = stage.getPointerPosition();
+      if (!pointer) return;
+
+      const worldX = (pointer.x - position.x) / scale;
+      const worldY = (pointer.y - position.y) / scale;
+
+      if (wallMode === 'draw') {
+        if (!pendingWallStart) {
+          setPendingWallStart({ x: worldX, y: worldY });
+        } else {
+          const wall = {
+            id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            x1: pendingWallStart.x,
+            y1: pendingWallStart.y,
+            x2: worldX,
+            y2: worldY,
+          };
+          addWall(wall);
+          if (socketRef?.current) {
+            emitAddWall(socketRef.current, roomCode, wall);
+          }
+          setPendingWallStart(null);
+        }
+      } else if (wallMode === 'erase') {
+        const closest = findClosestWall(worldX, worldY, walls, 15 / scale);
+        if (closest) {
+          removeWall(closest.id);
+          if (socketRef?.current) {
+            emitRemoveWall(socketRef.current, roomCode, closest.id);
+          }
+        }
+      }
+      return;
+    }
+
     if (window.__fogBrushMode && role === 'dm' && fogOfWar.enabled) {
-      // If clicking on the stage background (not a token), start painting
       const target = e.target;
       const stage = stageRef.current;
       if (target === stage || target.getParent()?.getParent() === stage) {
@@ -189,7 +229,7 @@ export default function MapCanvas({ socketRef }) {
         paintFog(e);
       }
     }
-  }, [role, fogOfWar.enabled, paintFog]);
+  }, [role, fogOfWar.enabled, paintFog, pendingWallStart, walls, scale, position, roomCode, socketRef, addWall, removeWall]);
 
   const handleMouseMove = useCallback((e) => {
     if (isPaintingRef.current) {
@@ -201,10 +241,35 @@ export default function MapCanvas({ socketRef }) {
     isPaintingRef.current = false;
   }, []);
 
-  const mapDims = getMapDimensions();
+  // Double-click on empty map space to recenter the view on that point
+  const handleDblClick = useCallback((e) => {
+    const stage = stageRef.current;
+    if (!stage) return;
 
-  // Disable stage dragging when fog brush is active
+    // Only trigger if clicking on the stage background, not a token
+    const target = e.target;
+    if (target !== stage && target.getClassName() !== 'Image' && target.getClassName() !== 'Rect') return;
+    // Don't recenter if clicking on a token group
+    const parent = target.getParent();
+    if (parent && parent !== stage && parent.getClassName() === 'Group' && parent.draggable()) return;
+
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return;
+
+    // Calculate the world point that was clicked
+    const worldX = (pointer.x - position.x) / scale;
+    const worldY = (pointer.y - position.y) / scale;
+
+    // Center the view on that world point
+    setPosition({
+      x: stageSize.width / 2 - worldX * scale,
+      y: stageSize.height / 2 - worldY * scale,
+    });
+  }, [scale, position, stageSize]);
+
+  // Disable stage dragging when fog brush or wall tool is active
   const isFogBrushActive = role === 'dm' && fogOfWar.enabled && !!window.__fogBrushMode;
+  const isWallToolActive = role === 'dm' && !!window.__wallMode;
 
   return (
     <div ref={containerRef} className="w-full h-full overflow-hidden bg-dark-bg">
@@ -216,7 +281,7 @@ export default function MapCanvas({ socketRef }) {
         scaleY={scale}
         x={position.x}
         y={position.y}
-        draggable={!isFogBrushActive}
+        draggable={!isFogBrushActive && !isWallToolActive}
         onWheel={handleWheel}
         onDragEnd={handleDragEnd}
         onMouseDown={handleMouseDown}
@@ -225,6 +290,8 @@ export default function MapCanvas({ socketRef }) {
         onTouchStart={handleMouseDown}
         onTouchMove={handleMouseMove}
         onTouchEnd={handleMouseUp}
+        onDblClick={handleDblClick}
+        onDblTap={handleDblClick}
       >
         {/* Map image layer (bottom) */}
         <Layer>
@@ -237,16 +304,38 @@ export default function MapCanvas({ socketRef }) {
             fill={STAGE_BG}
             listening={false}
           />
-          {mapImg && (
-            <KonvaImage
-              image={mapImg}
-              x={0}
-              y={0}
-              width={mapDims.width}
-              height={mapDims.height}
-              listening={false}
-            />
-          )}
+          {placedMaps.map((m) => {
+            const img = loadedImages[m.url];
+            if (!img) return null;
+            const baseDims = getMapDimensions(img);
+            const mapScale = m.scale ?? 1;
+            const mapRotation = m.rotation ?? 0;
+            return (
+              <KonvaImage
+                key={m.id}
+                image={img}
+                x={m.position.x || 0}
+                y={m.position.y || 0}
+                width={baseDims.width}
+                height={baseDims.height}
+                scaleX={mapScale}
+                scaleY={mapScale}
+                rotation={mapRotation}
+                offsetX={baseDims.width / 2}
+                offsetY={baseDims.height / 2}
+                draggable={role === 'dm' && !isFogBrushActive && !isWallToolActive}
+                onDragStart={() => { isDraggingMapRef.current = true; }}
+                onDragEnd={(e) => {
+                  isDraggingMapRef.current = false;
+                  const pos = { x: e.target.x(), y: e.target.y() };
+                  updatePlacedMap(m.id, { position: pos });
+                  if (socketRef?.current) {
+                    emitUpdatePlacedMap(socketRef.current, roomCode, m.id, { position: pos });
+                  }
+                }}
+              />
+            );
+          })}
         </Layer>
 
         {/* Grid overlay */}
@@ -261,6 +350,11 @@ export default function MapCanvas({ socketRef }) {
         {/* Tokens */}
         <Layer>
           <TokenLayer socketRef={socketRef} scale={scale} />
+        </Layer>
+
+        {/* Walls (DM only) */}
+        <Layer>
+          <WallLayer pendingWallStart={pendingWallStart} scale={scale} />
         </Layer>
 
         {/* Fog of war (top) */}

@@ -1,13 +1,10 @@
 import { Group, Circle, Text, Ring, Image as KonvaImage } from 'react-konva';
 import { useEffect, useState, useRef } from 'react';
-import useGameStore from '../store/gameStore';
 import { gridToPixel, pixelToGrid } from '../utils/grid';
-import { getVisibleTokenData } from '../utils/visibility';
 
-function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActive }) {
+function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActive, showRange, remainingSquares, maxSquares }) {
   const { cellSize, offsetX, offsetY } = gridSettings;
   const [spriteImage, setSpriteImage] = useState(null);
-  const glowRef = useRef(null);
 
   // Calculate pixel position from grid position
   const pixelPos = gridToPixel(token.position.x, token.position.y, cellSize, offsetX, offsetY);
@@ -39,7 +36,6 @@ function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActi
   function handleDragEnd(e) {
     const pixelX = e.target.x();
     const pixelY = e.target.y();
-    // Add radius because group position is top-left but we want center-based snapping
     const gridPos = pixelToGrid(pixelX + radius, pixelY + radius, cellSize, offsetX, offsetY);
 
     // Snap the visual position immediately
@@ -57,6 +53,9 @@ function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActi
     ctx.arc(radius, radius, radius, 0, Math.PI * 2, false);
   }
 
+  // Movement range radius in pixels
+  const rangeRadius = showRange ? remainingSquares * cellSize : 0;
+
   return (
     <Group
       x={pixelPos.x}
@@ -66,6 +65,20 @@ function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActi
       onDblClick={() => onDblClick && onDblClick()}
       onDblTap={() => onDblClick && onDblClick()}
     >
+      {/* Movement range circle */}
+      {showRange && rangeRadius > 0 && (
+        <Circle
+          x={radius}
+          y={radius}
+          radius={rangeRadius + radius}
+          fill="rgba(52, 152, 219, 0.08)"
+          stroke="rgba(52, 152, 219, 0.4)"
+          strokeWidth={1}
+          dash={[6, 4]}
+          listening={false}
+        />
+      )}
+
       {/* Active initiative glow ring */}
       {isActive && (
         <Ring
@@ -75,7 +88,6 @@ function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActi
           outerRadius={radius + 6}
           fill="#f5a623"
           opacity={0.85}
-          ref={glowRef}
         />
       )}
 
@@ -119,6 +131,20 @@ function Token({ token, gridSettings, isDraggable, onDragEnd, onDblClick, isActi
         align="center"
         listening={false}
       />
+
+      {/* Movement remaining indicator during combat */}
+      {showRange && (
+        <Text
+          x={0}
+          y={tokenPixelSize + 18}
+          width={tokenPixelSize}
+          text={`${remainingSquares * (gridSettings.feetPerSquare || 5)}ft`}
+          fontSize={10}
+          fill={remainingSquares > 0 ? '#3498db' : '#e74c3c'}
+          align="center"
+          listening={false}
+        />
+      )}
     </Group>
   );
 }

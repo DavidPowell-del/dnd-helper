@@ -22,7 +22,8 @@ export function createRoom(roomName) {
     name: roomName,
     dmSocketId: null,
     createdAt: Date.now(),
-    mapImage: null,
+    placedMaps: [],
+    walls: [],
     gridSettings: {
       cellSize: 40,
       offsetX: 0,
@@ -67,10 +68,45 @@ export function removePlayer(roomCode, playerId) {
   room.players = room.players.filter((p) => p.id !== playerId);
 }
 
-export function updateMap(roomCode, mapImageUrl) {
+export function addPlacedMap(roomCode, map) {
+  const room = rooms.get(roomCode);
+  if (!room) return null;
+  room.placedMaps.push(map);
+  return map;
+}
+
+export function updatePlacedMap(roomCode, mapId, changes) {
+  const room = rooms.get(roomCode);
+  if (!room) return null;
+  const map = room.placedMaps.find((m) => m.id === mapId);
+  if (!map) return null;
+  Object.assign(map, changes);
+  return map;
+}
+
+export function removePlacedMap(roomCode, mapId) {
   const room = rooms.get(roomCode);
   if (!room) return;
-  room.mapImage = mapImageUrl;
+  room.placedMaps = room.placedMaps.filter((m) => m.id !== mapId);
+}
+
+export function addWall(roomCode, wall) {
+  const room = rooms.get(roomCode);
+  if (!room) return null;
+  room.walls.push(wall);
+  return wall;
+}
+
+export function removeWall(roomCode, wallId) {
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  room.walls = room.walls.filter((w) => w.id !== wallId);
+}
+
+export function clearWalls(roomCode) {
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  room.walls = [];
 }
 
 export function updateGrid(roomCode, gridSettings) {

@@ -57,6 +57,7 @@ function TokenEditor({ socketRef }) {
   const showTokenEditor = useGameStore((state) => state.showTokenEditor);
   const players = useGameStore((state) => state.players);
   const roomCode = useGameStore((state) => state.roomCode);
+  const role = useGameStore((state) => state.role);
   const closeTokenEditor = useGameStore((state) => state.closeTokenEditor);
 
   const [form, setForm] = useState({ ...DEFAULT_FORM });
@@ -559,47 +560,49 @@ function TokenEditor({ socketRef }) {
         </section>
 
         {/* --- DM Only Section --- */}
-        <section className="mb-6">
-          <h3 className="font-display text-gold text-sm mb-3 uppercase tracking-wider">
-            DM Only
-          </h3>
+        {role === 'dm' && (
+          <section className="mb-6">
+            <h3 className="font-display text-gold text-sm mb-3 uppercase tracking-wider">
+              DM Only
+            </h3>
 
-          <div className="mb-4">
-            <label className="block text-parchment text-xs font-semibold mb-1">DM Notes</label>
-            <textarea
-              value={form.dmNotes}
-              onChange={(e) => handleChange('dmNotes', e.target.value)}
-              placeholder="Secret notes only visible to the DM..."
-              rows={3}
-              className="w-full"
-            />
-          </div>
-
-          <div>
-            <label className="block text-parchment text-xs font-semibold mb-2">
-              Revealed to Players
-            </label>
-            <div className="flex flex-wrap gap-3">
-              {REVEAL_OPTIONS.map((opt) => (
-                <label
-                  key={opt.key}
-                  className="flex items-center gap-1.5 text-parchment-light text-sm cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={form.revealedToPlayers.includes(opt.key)}
-                    onChange={() => handleRevealToggle(opt.key)}
-                    className="accent-gold"
-                  />
-                  {opt.label}
-                </label>
-              ))}
+            <div className="mb-4">
+              <label className="block text-parchment text-xs font-semibold mb-1">DM Notes</label>
+              <textarea
+                value={form.dmNotes}
+                onChange={(e) => handleChange('dmNotes', e.target.value)}
+                placeholder="Secret notes only visible to the DM..."
+                rows={3}
+                className="w-full"
+              />
             </div>
-          </div>
-        </section>
+
+            <div>
+              <label className="block text-parchment text-xs font-semibold mb-2">
+                Revealed to Players
+              </label>
+              <div className="flex flex-wrap gap-3">
+                {REVEAL_OPTIONS.map((opt) => (
+                  <label
+                    key={opt.key}
+                    className="flex items-center gap-1.5 text-parchment-light text-sm cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.revealedToPlayers.includes(opt.key)}
+                      onChange={() => handleRevealToggle(opt.key)}
+                      className="accent-gold"
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* --- Assignment Section --- */}
-        <section className="mb-6">
+        {role === 'dm' && <section className="mb-6">
           <h3 className="font-display text-gold text-sm mb-3 uppercase tracking-wider">
             Assignment
           </h3>
@@ -620,7 +623,7 @@ function TokenEditor({ socketRef }) {
               ))}
             </select>
           </div>
-        </section>
+        </section>}
 
         {/* --- Actions --- */}
         <div className="flex items-center justify-between pt-4 border-t border-parchment-dark/30">

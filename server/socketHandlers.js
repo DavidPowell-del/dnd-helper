@@ -4,7 +4,12 @@ import {
   getRoom,
   addPlayer,
   removePlayer,
-  updateMap,
+  addPlacedMap,
+  updatePlacedMap,
+  removePlacedMap,
+  addWall,
+  removeWall,
+  clearWalls,
   updateGrid,
   addToken,
   updateToken,
@@ -44,6 +49,11 @@ export default function registerSocketHandlers(io) {
         return;
       }
 
+      if (!room.dmSocketId) {
+        socket.emit('error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
+        return;
+      }
+
       const player = {
         id: uuidv4(),
         socketId: socket.id,
@@ -67,17 +77,120 @@ export default function registerSocketHandlers(io) {
       console.log(`Player "${playerName}" (${player.id}) joined room ${roomCode}`);
     });
 
-    // --- upload-map ---
-    socket.on('upload-map', ({ roomCode, mapImageUrl }) => {
+    // --- rejoin-room ---
+    socket.on('rejoin-room', ({ roomCode, role: requestedRole, playerName }) => {
       const room = getRoom(roomCode);
-      if (!room) return;
-      if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can upload a map' });
+      if (!room) {
+        socket.emit('error', { message: 'Room not found' });
         return;
       }
 
-      updateMap(roomCode, mapImageUrl);
-      io.to(roomCode).emit('map-updated', { mapImageUrl });
+      if (requestedRole === 'dm') {
+        // Reclaim DM role
+        room.dmSocketId = socket.id;
+        socket.join(roomCode);
+        socket.emit('room-created', {
+          roomCode: room.id,
+          roomState: room,
+          playerId: null,
+          role: 'dm',
+          roomName: room.name,
+        });
+        console.log(`DM rejoined room ${roomCode}`);
+      } else {
+        // Rejoin as player — DM must be online
+        if (!room.dmSocketId) {
+          socket.emit('error', { message: 'The Dungeon Master is not online. You can only join when the DM is connected.' });
+          return;
+        }
+
+        const player = {
+          id: uuidv4(),
+          socketId: socket.id,
+          name: playerName || 'Adventurer',
+          role: 'player',
+          tokenId: null,
+        };
+
+        addPlayer(roomCode, player);
+        socket.join(roomCode);
+
+        socket.emit('room-joined', {
+          roomState: room,
+          playerId: player.id,
+          role: 'player',
+          roomCode: roomCode,
+          roomName: room.name,
+        });
+
+        socket.to(roomCode).emit('player-joined', { player });
+        console.log(`Player "${player.name}" rejoined room ${roomCode}`);
+      }
+    });
+
+    // --- place-map ---
+    socket.on('place-map', ({ roomCode, map }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) {
+        socket.emit('error', { message: 'Only the DM can place maps' });
+        return;
+      }
+
+      if (!map.id) map.id = uuidv4();
+      const placed = addPlacedMap(roomCode, map);
+      io.to(roomCode).emit('map-placed', { map: placed });
+    });
+
+    // --- update-placed-map ---
+    socket.on('update-placed-map', ({ roomCode, mapId, changes }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) return;
+
+      updatePlacedMap(roomCode, mapId, changes);
+      io.to(roomCode).emit('placed-map-updated', { mapId, changes });
+    });
+
+    // --- remove-placed-map ---
+    socket.on('remove-placed-map', ({ roomCode, mapId }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) return;
+
+      removePlacedMap(roomCode, mapId);
+      io.to(roomCode).emit('placed-map-removed', { mapId });
+    });
+
+    // --- add-wall ---
+    socket.on('add-wall', ({ roomCode, wall }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) return;
+
+      if (!wall.id) wall.id = uuidv4();
+      const added = addWall(roomCode, wall);
+      io.to(roomCode).emit('wall-added', { wall: added });
+    });
+
+    // --- remove-wall ---
+    socket.on('remove-wall', ({ roomCode, wallId }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) return;
+
+      removeWall(roomCode, wallId);
+      io.to(roomCode).emit('wall-removed', { wallId });
+    });
+
+    // --- clear-walls ---
+    socket.on('clear-walls', ({ roomCode }) => {
+      const room = getRoom(roomCode);
+      if (!room) return;
+      if (!isDM(room, socket.id)) return;
+
+      clearWalls(roomCode);
+      io.to(roomCode).emit('walls-cleared');
     });
 
     // --- update-grid ---
@@ -97,14 +210,24 @@ export default function registerSocketHandlers(io) {
     socket.on('add-token', ({ roomCode, token }) => {
       const room = getRoom(roomCode);
       if (!room) return;
-      if (!isDM(room, socket.id)) {
-        socket.emit('error', { message: 'Only the DM can add tokens' });
+
+      // Both DM and players can add tokens
+      const player = findPlayerBySocketId(room, socket.id);
+      if (!isDM(room, socket.id) && !player) {
+        socket.emit('error', { message: 'Not authorized to add tokens' });
         return;
       }
 
       if (!token.id) {
         token.id = uuidv4();
       }
+
+      // If a player creates a token, auto-assign ownership to them
+      if (player && !isDM(room, socket.id)) {
+        token.ownerId = player.id;
+        token.type = 'player';
+      }
+
       const added = addToken(roomCode, token);
       io.to(roomCode).emit('token-added', { token: added });
     });
