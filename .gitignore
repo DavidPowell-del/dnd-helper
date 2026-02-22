@@ -2,3 +2,5 @@ node_modules/
 dist/
 server/uploads/*
 !server/uploads/.gitkeep
+server/rooms.json
+server/users.json

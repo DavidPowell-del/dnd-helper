@@ -1,6 +1,30 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
 
-const rooms = new Map();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOMS_FILE = path.join(__dirname, 'rooms.json');
+
+// Load rooms from disk on startup
+function loadRooms() {
+  try {
+    if (!fs.existsSync(ROOMS_FILE)) return new Map();
+    const data = JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf-8'));
+    return new Map(data);
+  } catch {
+    return new Map();
+  }
+}
+
+function saveRooms() {
+  try {
+    fs.writeFileSync(ROOMS_FILE, JSON.stringify([...rooms], null, 2));
+  } catch {}
+}
+
+const rooms = loadRooms();
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -44,6 +68,7 @@ export function createRoom(roomName) {
     },
   };
   rooms.set(id, room);
+  saveRooms();
   return room;
 }
 
@@ -53,12 +78,14 @@ export function getRoom(roomCode) {
 
 export function deleteRoom(roomCode) {
   rooms.delete(roomCode);
+  saveRooms();
 }
 
 export function addPlayer(roomCode, player) {
   const room = rooms.get(roomCode);
   if (!room) return null;
   room.players.push(player);
+  saveRooms();
   return player;
 }
 
@@ -66,12 +93,14 @@ export function removePlayer(roomCode, playerId) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.players = room.players.filter((p) => p.id !== playerId);
+  saveRooms();
 }
 
 export function addPlacedMap(roomCode, map) {
   const room = rooms.get(roomCode);
   if (!room) return null;
   room.placedMaps.push(map);
+  saveRooms();
   return map;
 }
 
@@ -81,6 +110,7 @@ export function updatePlacedMap(roomCode, mapId, changes) {
   const map = room.placedMaps.find((m) => m.id === mapId);
   if (!map) return null;
   Object.assign(map, changes);
+  saveRooms();
   return map;
 }
 
@@ -88,12 +118,14 @@ export function removePlacedMap(roomCode, mapId) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.placedMaps = room.placedMaps.filter((m) => m.id !== mapId);
+  saveRooms();
 }
 
 export function addWall(roomCode, wall) {
   const room = rooms.get(roomCode);
   if (!room) return null;
   room.walls.push(wall);
+  saveRooms();
   return wall;
 }
 
@@ -101,18 +133,21 @@ export function removeWall(roomCode, wallId) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.walls = room.walls.filter((w) => w.id !== wallId);
+  saveRooms();
 }
 
 export function clearWalls(roomCode) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.walls = [];
+  saveRooms();
 }
 
 export function updateGrid(roomCode, gridSettings) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.gridSettings = { ...room.gridSettings, ...gridSettings };
+  saveRooms();
 }
 
 export function addToken(roomCode, token) {
@@ -122,6 +157,7 @@ export function addToken(roomCode, token) {
     token.id = uuidv4();
   }
   room.tokens.push(token);
+  saveRooms();
   return token;
 }
 
@@ -131,6 +167,7 @@ export function updateToken(roomCode, tokenId, changes) {
   const token = room.tokens.find((t) => t.id === tokenId);
   if (!token) return null;
   Object.assign(token, changes);
+  saveRooms();
   return token;
 }
 
@@ -140,6 +177,7 @@ export function moveToken(roomCode, tokenId, newPosition) {
   const token = room.tokens.find((t) => t.id === tokenId);
   if (!token) return null;
   token.position = newPosition;
+  saveRooms();
   return token;
 }
 
@@ -147,12 +185,14 @@ export function deleteToken(roomCode, tokenId) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.tokens = room.tokens.filter((t) => t.id !== tokenId);
+  saveRooms();
 }
 
 export function updateFog(roomCode, revealedCells) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.fogOfWar.revealedCells = revealedCells;
+  saveRooms();
 }
 
 export function assignToken(roomCode, tokenId, playerId) {
@@ -161,6 +201,7 @@ export function assignToken(roomCode, tokenId, playerId) {
   const token = room.tokens.find((t) => t.id === tokenId);
   if (!token) return null;
   token.ownerId = playerId;
+  saveRooms();
   return token;
 }
 
@@ -168,4 +209,5 @@ export function updateInitiative(roomCode, initiative) {
   const room = rooms.get(roomCode);
   if (!room) return;
   room.initiative = { ...room.initiative, ...initiative };
+  saveRooms();
 }

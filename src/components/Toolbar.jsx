@@ -386,7 +386,7 @@ function Toolbar({ socketRef }) {
             <RangeControl
               label="Cell Size"
               value={localGrid.cellSize}
-              min={20}
+              min={1}
               max={100}
               step={1}
               onChange={(v) => setLocalGrid((g) => ({ ...g, cellSize: v }))}
